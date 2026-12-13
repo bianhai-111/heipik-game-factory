@@ -304,17 +304,18 @@ const shipRing = new THREE.Mesh(shieldGeo, shieldMat);
 shipRing.rotation.x = Math.PI / 2;
 playerGroup.add(shipRing);
 
-loader.load('./assets/valkyrie_ship.glb', (gltf) => {
+loader.load('./assets/valkyrie_hd.glb', (gltf) => {
   const model = gltf.scene;
-  // Blender exports (x,y,z)->(x,z,-y): Blender -Z nose becomes Three -Y, Blender +Y top becomes Three -Z.
-  // Rotating +PI/2 around X maps -Y -> -Z (nose forward) and -Z -> +Y (canopy up)!
-  model.rotation.x = Math.PI / 2;
-  model.scale.setScalar(1.12);
+  // valkyrie_hd.glb (15,936 tris from Blender 5.1.1): canopy is +Y, nose faces +Z -> rotate Y=PI so nose faces -Z forward!
+  model.rotation.set(0, Math.PI, 0);
+  model.scale.setScalar(0.58);
   model.traverse((o) => {
     if (o.isMesh && o.material) {
-      if (o.material.name === 'HullPearl') {
-        o.material.color = new THREE.Color(0x88a8d8);
-        o.material.metalness = 0.85; o.material.roughness = 0.28;
+      if (o.material.name === 'TitaniumHull') {
+        o.material.metalness = 0.88; o.material.roughness = 0.24;
+      } else if (o.material.name === 'NeonCyan') {
+        o.material.emissive = new THREE.Color(0x00f0ff);
+        o.material.emissiveIntensity = 3.2;
       }
     }
   });
