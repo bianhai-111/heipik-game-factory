@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NEON VALKYRIE 3D · Antigravity Indie Game Forge Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #030612; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif; color: #eef6ff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  /* Stitch-grade minimal frosted glass HUD */
+  .hud-layer {
+    position: fixed; inset: 0; pointer-events: none; padding: 24px 28px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .panel {
+    background: rgba(8, 16, 36, 0.52);
+    border: 1px solid rgba(56, 226, 255, 0.28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-radius: 14px;
+    padding: 12px 18px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .brand-tag {
+    font-size: 11px; letter-spacing: 2.2px; text-transform: uppercase;
+    color: #38e2ff; font-weight: 700; margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #38e2ff; box-shadow: 0 0 10px #38e2ff; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .bar-label { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: rgba(230,242,255,0.72); width: 42px; }
+  .bar-track { width: 190px; height: 8px; background: rgba(255,255,255,0.09); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.12s ease-out; }
+  .fill-hp { background: linear-gradient(90deg, #00f5d4, #38e2ff); box-shadow: 0 0 12px #38e2ff; }
+  .fill-ult { background: linear-gradient(90deg, #ff2a85, #ffbe0b); box-shadow: 0 0 12px #ff2a85; }
+
+  .boss-box {
+    flex: 0 1 400px; text-align: center;
+    background: rgba(20, 6, 28, 0.56);
+    border: 1px solid rgba(255, 42, 133, 0.42);
+  }
+  .boss-title { font-size: 12px; letter-spacing: 2.4px; color: #ff4d9e; font-weight: 800; margin-bottom: 8px; }
+  .boss-track { width: 100%; height: 10px; background: rgba(255,255,255,0.09); border-radius: 99px; overflow: hidden; }
+  .boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff005c, #ff7b00); box-shadow: 0 0 16px #ff005c; transition: width 0.1s; }
+
+  .score-box { text-align: right; min-width: 190px; }
+  .score-val { font-size: 30px; font-weight: 900; letter-spacing: 1px; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #ffffff, #88ecff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .combo-pill {
+    display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 99px;
+    font-size: 12px; font-weight: 800; letter-spacing: 1.2px;
+    background: linear-gradient(90deg, rgba(255,42,133,0.3), rgba(255,190,11,0.3));
+    border: 1px solid rgba(255, 190, 11, 0.5); color: #ffd166;
+  }
+
+  .bottom-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  .controls-hint { font-size: 12px; color: rgba(220,235,255,0.72); letter-spacing: 0.6px; display: flex; gap: 14px; align-items: center; }
+  .kbd { padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); font-weight: 700; color: #fff; font-size: 11px; }
+  .btn-group { display: flex; gap: 10px; pointer-events: auto; }
+  .hud-btn {
+    cursor: pointer; border: 1px solid rgba(56,226,255,0.45); background: rgba(8,22,48,0.72);
+    color: #dff8ff; font-weight: 700; font-size: 12px; letter-spacing: 1px;
+    padding: 9px 16px; border-radius: 10px; backdrop-filter: blur(10px);
+    transition: all 0.16s ease;
+  }
+  .hud-btn:hover { background: rgba(56,226,255,0.22); transform: translateY(-1px); }
+  .hud-btn.active { background: linear-gradient(90deg, #00d4ff, #6b5bff); border-color: #fff; color: #020817; box-shadow: 0 0 18px rgba(0,212,255,0.55); }
+
+  /* Floating Ultimate Banner */
+  #ultBanner {
+    position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+    font-size: 46px; font-weight: 900; letter-spacing: 6px; text-transform: uppercase;
+    color: #fff; text-shadow: 0 0 24px #00f5ff, 0 0 48px #ff007f;
+    opacity: 0; pointer-events: none; transition: all 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  #ultBanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+
+  /* Damage flash vignette */
+  #flashOverlay {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle, transparent 40%, rgba(0, 245, 255, 0.38) 100%);
+    transition: opacity 0.18s ease-out;
+  }
+
+  /* Asset provenance badge */
+  .asset-pill {
+    font-size: 11px; color: rgba(160, 230, 255, 0.85);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .badge-chip {
+    padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 10px; letter-spacing: 0.8px;
+    background: rgba(56,226,255,0.14); border: 1px solid rgba(56,226,255,0.35); color: #70f0ff;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="flashOverlay"></div>
+<div id="ultBanner">ORBITAL BEAM</div>
+
+<div class="hud-layer">
+  <div class="top-bar">
+    <div class="panel">
+      <div class="brand-tag"><span class="dot"></span>NEON VALKYRIE · 3D PBR</div>
+      <div class="bar-row">
+        <span class="bar-label">SHIELD</span>
+        <div class="bar-track"><div class="bar-fill fill-hp" id="hpBar" style="width:100%"></div></div>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">BEAM</span>
+        <div class="bar-track"><div class="bar-fill fill-ult" id="ultBar" style="width:35%"></div></div>
+      </div>
+    </div>
+
+    <div class="panel boss-box">
+      <div class="boss-title">OMEGA PRISM CORE · SCULTA-3D</div>
+      <div class="boss-track"><div class="boss-fill" id="bossBar" style="width:100%"></div></div>
+    </div>
+
+    <div class="panel score-box">
+      <div class="score-val" id="scoreVal">000,000</div>
+      <div class="combo-pill" id="comboVal">COMBO ×1</div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="panel controls-hint">
+      <span class="asset-pill">
+        <span class="badge-chip">BLENDER 5.1 GLB</span>
+        <span class="badge-chip">SCULTA-3D RUST</span>
+        <span class="badge-chip">UNREAL BLOOM</span>
+        <span class="badge-chip">ZZFX AUDIO</span>
+      </span>
+      <span><span class="kbd">WASD</span> / 鼠标 移动</span>
+      <span><span class="kbd">SPACE</span> 轨道光炮</span>
+    </div>
+    <div class="btn-group">
+      <button class="hud-btn active" id="btnAuto">AUTO DEMO: ON</button>
+      <button class="hud-btn" id="btnUlt">⚡ 释放大招</button>
+      <button class="hud-btn" id="btnAudio">🔊 SFX</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ==========================================
+// 1. ZzFX Minimal Procedural Game Audio
+// ==========================================
+let audioCtx = null;
+let audioEnabled = true;
+function ensureAudio() {
+  if (!audioEnabled) return null;
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function playTone(freqStart, freqEnd, dur, type = 'sawtooth', vol = 0.08) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  const now = ctx.currentTime;
+  osc.frequency.setValueAtTime(freqStart, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start(now); osc.stop(now + dur);
+}
+const sfx = {
+  laser: () => playTone(920, 240, 0.08, 'sawtooth', 0.045),
+  hit: () => playTone(380, 110, 0.06, 'triangle', 0.06),
+  boom: () => { playTone(160, 28, 0.28, 'sawtooth', 0.11); playTone(90, 20, 0.34, 'square', 0.07); },
+  ult: () => { playTone(180, 1400, 0.45, 'sawtooth', 0.12); playTone(60, 420, 0.65, 'sine', 0.14); },
+};
+
+// ==========================================
+// 2. Three.js Renderer + HDRI + UnrealBloom
+// ==========================================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030614);
+scene.fog = new THREE.FogExp2(0x05091d, 0.0145);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 320);
+camera.position.set(0, 4.6, 12.2);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.92, 0.45, 0.68);
+composer.addPass(bloom);
+
+// Lighting
+scene.add(new THREE.AmbientLight(0x4a78ff, 0.75));
+const keyLight = new THREE.DirectionalLight(0x88f4ff, 2.2);
+keyLight.position.set(8, 16, 10);
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0xff1e78, 14, 48);
+rimLight.position.set(-10, 6, -16);
+scene.add(rimLight);
+const engineGlowLight = new THREE.PointLight(0x00f0ff, 8, 18);
+scene.add(engineGlowLight);
+
+// ==========================================
+// 3. Futuristic Speed Tunnel & Glowing Grid
+// ==========================================
+const gridGroup = new THREE.Group();
+scene.add(gridGroup);
+
+// Synthwave canyon floor grid
+const gridMat = new THREE.LineBasicMaterial({ color: 0x0e6cff, transparent: true, opacity: 0.45 });
+const gridGeo = new THREE.BufferGeometry();
+const gridVerts = [];
+const GRID_W = 54, GRID_LEN = 180;
+for (let x = -GRID_W; x <= GRID_W; x += 3) {
+  gridVerts.push(x, -4.5, 20, x, -4.5, -GRID_LEN);
+}
+for (let z = 20; z >= -GRID_LEN; z -= 4) {
+  gridVerts.push(-GRID_W, -4.5, z, GRID_W, -4.5, z);
+}
+gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridVerts, 3));
+const gridLines = new THREE.LineSegments(gridGeo, gridMat);
+gridGroup.add(gridLines);
+
+// Glowing neon canyon arches rushing past camera
+const arches = [];
+const archGeo = new THREE.TorusGeometry(15.5, 0.14, 8, 48, Math.PI * 1.15);
+const archMatCyan = new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00e1ff, emissiveIntensity: 3.0, roughness: 0.2 });
+const archMatMag = new THREE.MeshStandardMaterial({ color: 0xff1e78, emissive: 0xff1e78, emissiveIntensity: 2.8, roughness: 0.2 });
+for (let i = 0; i < 12; i++) {
+  const mesh = new THREE.Mesh(archGeo, i % 3 === 0 ? archMatMag : archMatCyan);
+  mesh.position.set(0, -1.8, -i * 18);
+  mesh.rotation.z = -0.075 * Math.PI;
+  scene.add(mesh);
+  arches.push(mesh);
+}
+
+// High-speed starfield streaks
+const starCount = 700;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPos[i * 3] = (Math.random() - 0.5) * 90;
+  starPos[i * 3 + 1] = (Math.random() - 0.5) * 45 + 4;
+  starPos[i * 3 + 2] = -Math.random() * 190 + 15;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ color: 0xaaf5ff, size: 0.28, transparent: true, opacity: 0.85 });
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ==========================================
+// 4. Load Real Blender 5.1 & Sculta-3D GLBs
+// ==========================================
+const loader = new GLTFLoader();
+const playerGroup = new THREE.Group();
+playerGroup.position.set(0, 0.2, 2.5);
+scene.add(playerGroup);
+
+let droneTemplate = null;
+const bossGroup = new THREE.Group();
+bossGroup.position.set(0, 2.4, -34);
+scene.add(bossGroup);
+
+// Thruster plasma cones on player
+const flameMat = new THREE.MeshBasicMaterial({ color: 0x00f8ff, transparent: true, opacity: 0.9 });
+const flameGeo = new THREE.ConeGeometry(0.14, 1.35, 12);
+flameGeo.rotateX(Math.PI / 2);
+const flameL = new THREE.Mesh(flameGeo, flameMat); flameL.position.set(-0.34, -0.04, 1.65);
+const flameR = new THREE.Mesh(flameGeo, flameMat); flameR.position.set(0.34, -0.04, 1.65);
+playerGroup.add(flameL, flameR);
+
+// Energy shield ring around ship
+const shieldGeo = new THREE.RingGeometry(2.15, 2.26, 40);
+const shieldMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.22 });
+const shipRing = new THREE.Mesh(shieldGeo, shieldMat);
+shipRing.rotation.x = Math.PI / 2;
+playerGroup.add(shipRing);
+
+loader.load('./assets/valkyrie_ship.glb', (gltf) => {
+  const model = gltf.scene;
+  // Blender exports (x,y,z)->(x,z,-y): Blender -Z nose becomes Three -Y, Blender +Y top becomes Three -Z.
+  // Rotating +PI/2 around X maps -Y -> -Z (nose forward) and -Z -> +Y (canopy up)!
+  model.rotation.x = Math.PI / 2;
+  model.scale.setScalar(1.12);
+  model.traverse((o) => {
+    if (o.isMesh && o.material) {
+      if (o.material.name === 'HullPearl') {
+        o.material.color = new THREE.Color(0x88a8d8);
+        o.material.metalness = 0.85; o.material.roughness = 0.28;
+      }
+    }
+  });
+  playerGroup.add(model);
+});
+
+loader.load('./assets/drone_enemy.glb', (gltf) => {
+  droneTemplate = gltf.scene;
+  droneTemplate.rotation.x = Math.PI / 2;
+  droneTemplate.scale.setScalar(1.22);
+});
+
+let bossCoreMesh = null;
+loader.load('./assets/sculta_boss_core.glb', (gltf) => {
+  bossCoreMesh = gltf.scene;
+  bossCoreMesh.scale.setScalar(2.45);
+  bossCoreMesh.traverse((o) => {
+    if (o.isMesh && o.material) {
+      if (o.material.name && o.material.name.includes('magenta')) {
+        o.material.emissive = new THREE.Color(0xff1468);
+        o.material.emissiveIntensity = 2.6;
+      } else if (o.material.name && o.material.name.includes('cyan')) {
+        o.material.emissive = new THREE.Color(0x00f2ff);
+        o.material.emissiveIntensity = 3.2;
+      }
+    }
+  });
+  bossGroup.add(bossCoreMesh);
+  // Add counter-rotating outer hologram ring to Boss
+  const holoRing = new THREE.Mesh(
+    new THREE.TorusGeometry(6.8, 0.1, 10, 64),
+    new THREE.MeshBasicMaterial({ color: 0xff2277 })
+  );
+  bossGroup.add(holoRing);
+  bossGroup.userData.holoRing = holoRing;
+});
+
+// ==========================================
+// 5. Game State, Projectiles, Particles & Beam
+// ==========================================
+let score = 0, combo = 1, comboTimer = 0;
+let hp = 100, ult = 45, bossHp = 100;
+let autoDemo = true;
+let shake = 0, hitstop = 0;
+let ultActiveTime = 0;
+
+const keys = {};
+let mouseTarget = null;
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) {
+    setAutoDemo(false);
+  }
+  if (e.code === 'Space') triggerUlt();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('pointermove', (e) => {
+  if (!autoDemo) {
+    mouseTarget = {
+      x: ((e.clientX / window.innerWidth) - 0.5) * 16,
+      y: -((e.clientY / window.innerHeight) - 0.5) * 7.5 + 0.8
+    };
+  }
+});
+
+const btnAuto = document.getElementById('btnAuto');
+const btnUlt = document.getElementById('btnUlt');
+const btnAudio = document.getElementById('btnAudio');
+function setAutoDemo(val) {
+  autoDemo = val;
+  btnAuto.textContent = `AUTO DEMO: ${val ? 'ON' : 'OFF'}`;
+  btnAuto.classList.toggle('active', val);
+}
+btnAuto.onclick = () => setAutoDemo(!autoDemo);
+btnUlt.onclick = () => triggerUlt(true);
+btnAudio.onclick = () => { audioEnabled = !audioEnabled; btnAudio.textContent = audioEnabled ? '🔊 SFX' : '🔇 MUTE'; };
+
+// Orbital Ultimate Laser Beam mesh
+const ultBeamGroup = new THREE.Group();
+const beamCore = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.65, 0.95, 70, 20, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+);
+beamCore.rotation.x = Math.PI / 2;
+beamCore.position.z = -36;
+const beamOuter = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.5, 2.2, 70, 20, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+);
+beamOuter.rotation.x = Math.PI / 2;
+beamOuter.position.z = -36;
+ultBeamGroup.add(beamCore, beamOuter);
+ultBeamGroup.visible = false;
+playerGroup.add(ultBeamGroup);
+
+function triggerUlt(force = false) {
+  if (!force && ult < 100) return;
+  ult = 0;
+  ultActiveTime = 1.65;
+  shake = 0.85;
+  sfx.ult();
+  const banner = document.getElementById('ultBanner');
+  banner.classList.add('show');
+  document.getElementById('flashOverlay').style.opacity = '1';
+  setTimeout(() => { banner.classList.remove('show'); document.getElementById('flashOverlay').style.opacity = '0'; }, 850);
+}
+
+// Object pools
+const bullets = [];
+const enemyBullets = [];
+const enemies = [];
+const particles = [];
+
+const pLaserGeo = new THREE.BoxGeometry(0.14, 0.14, 1.9);
+const pLaserMat = new THREE.MeshBasicMaterial({ color: 0x00f8ff });
+const eLaserGeo = new THREE.SphereGeometry(0.28, 8, 8);
+const eLaserMat = new THREE.MeshBasicMaterial({ color: 0xff1c68 });
+const partGeo = new THREE.OctahedronGeometry(0.22, 0);
+
+function spawnExplosion(pos, colorHex, count = 24) {
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xffffff : colorHex }));
+    m.position.copy(pos);
+    const speed = 5 + Math.random() * 14;
+    const dir = new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize();
+    scene.add(m);
+    particles.push({ mesh: m, vel: dir.multiplyScalar(speed), life: 0.45 + Math.random() * 0.45 });
+  }
+}
+
+function spawnEnemy() {
+  if (!droneTemplate) return;
+  const e = droneTemplate.clone();
+  const laneX = (Math.random() - 0.5) * 16;
+  const laneY = (Math.random() - 0.35) * 6 + 0.5;
+  e.position.set(laneX, laneY, -68 - Math.random() * 25);
+  scene.add(e);
+  enemies.push({
+    mesh: e,
+    hp: 3,
+    phase: Math.random() * Math.PI * 2,
+    speed: 22 + Math.random() * 11,
+    shootCd: 0.9 + Math.random() * 1.1,
+  });
+}
+
+function firePlayerVolley() {
+  for (const offset of [-1.85, 1.85]) {
+    const b = new THREE.Mesh(pLaserGeo, pLaserMat);
+    b.position.set(playerGroup.position.x + offset, playerGroup.position.y, playerGroup.position.z - 1.2);
+    scene.add(b);
+    bullets.push({ mesh: b, vel: new THREE.Vector3(0, 0, -96) });
+  }
+  sfx.laser();
+}
+
+// ==========================================
+// 6. Main 60FPS Loop (+ Deterministic Frame Stepper for Silky-Smooth 30/60fps Video Capture!)
+// ==========================================
+const clock = new THREE.Clock();
+let fireTimer = 0, spawnTimer = 0, elapsed = 0;
+const RECORD_MODE = new URLSearchParams(window.location.search).get('record') === '1';
+
+function updateHUD() {
+  document.getElementById('hpBar').style.width = `${Math.max(5, hp)}%`;
+  document.getElementById('ultBar').style.width = `${Math.min(100, ult)}%`;
+  document.getElementById('bossBar').style.width = `${Math.max(2, bossHp)}%`;
+  document.getElementById('scoreVal').textContent = String(Math.floor(score)).padStart(6, '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  document.getElementById('comboVal').textContent = `COMBO ×${combo}`;
+}
+
+function stepSimulation(rawDt) {
+  if (hitstop > 0) { hitstop -= rawDt; composer.render(); return; }
+  const dt = rawDt;
+  elapsed += dt;
+
+  // 1. Speed tunnel motion
+  gridLines.position.z = (elapsed * 42) % 4;
+  for (const a of arches) {
+    a.position.z += dt * 46;
+    if (a.position.z > 20) a.position.z -= 12 * 18;
+  }
+  const sArr = starGeo.attributes.position.array;
+  for (let i = 0; i < starCount; i++) {
+    sArr[i * 3 + 2] += dt * 78;
+    if (sArr[i * 3 + 2] > 18) sArr[i * 3 + 2] -= 190;
+  }
+  starGeo.attributes.position.needsUpdate = true;
+
+  // 2. Player movement (Auto Demo AI vs Manual)
+  let targetX = playerGroup.position.x;
+  let targetY = playerGroup.position.y;
+  if (autoDemo) {
+    // Intelligent showcase swoop tracking nearest drone or Boss
+    const lead = enemies.find((e) => e.mesh.position.z < 0 && e.mesh.position.z > -52);
+    if (lead) {
+      targetX = THREE.MathUtils.clamp(lead.mesh.position.x, -7.2, 7.2);
+      targetY = THREE.MathUtils.clamp(lead.mesh.position.y, -2.1, 3.6);
+    } else {
+      targetX = Math.sin(elapsed * 1.45) * 6.2;
+      targetY = Math.cos(elapsed * 1.1) * 2.1 + 0.6;
+    }
+    if (ult >= 100 && ultActiveTime <= 0) triggerUlt();
+  } else {
+    const moveSpeed = 14;
+    if (keys.KeyA || keys.ArrowLeft) targetX -= moveSpeed * dt;
+    if (keys.KeyD || keys.ArrowRight) targetX += moveSpeed * dt;
+    if (keys.KeyW || keys.ArrowUp) targetY += moveSpeed * dt;
+    if (keys.KeyS || keys.ArrowDown) targetY -= moveSpeed * dt;
+    if (mouseTarget && !keys.KeyA && !keys.KeyD && !keys.KeyW && !keys.KeyS) {
+      targetX = mouseTarget.x; targetY = mouseTarget.y;
+    }
+    targetX = THREE.MathUtils.clamp(targetX, -8.2, 8.2);
+    targetY = THREE.MathUtils.clamp(targetY, -2.5, 4.2);
+  }
+
+  const prevX = playerGroup.position.x;
+  playerGroup.position.x = THREE.MathUtils.lerp(playerGroup.position.x, targetX, dt * 6.5);
+  playerGroup.position.y = THREE.MathUtils.lerp(playerGroup.position.y, targetY, dt * 6.5);
+  const vx = (playerGroup.position.x - prevX) / Math.max(dt, 0.001);
+  playerGroup.rotation.z = THREE.MathUtils.lerp(playerGroup.rotation.z, THREE.MathUtils.clamp(-vx * 0.048, -0.58, 0.58), dt * 9);
+  playerGroup.rotation.x = THREE.MathUtils.lerp(playerGroup.rotation.x, (targetY - playerGroup.position.y) * 0.08, dt * 8);
+
+  // Thruster flicker & ring spin
+  const pulse = 0.85 + Math.sin(elapsed * 45) * 0.25;
+  flameL.scale.set(1, 1, pulse); flameR.scale.set(1, 1, pulse);
+  shipRing.rotation.z = elapsed * 1.8;
+  engineGlowLight.position.set(playerGroup.position.x, playerGroup.position.y, playerGroup.position.z + 2.2);
+
+  // 3. Boss animation
+  bossGroup.position.x = Math.sin(elapsed * 0.85) * 6.5;
+  bossGroup.position.y = 2.6 + Math.sin(elapsed * 1.5) * 1.1;
+  if (bossCoreMesh) {
+    bossCoreMesh.rotation.z += dt * 1.1;
+    bossCoreMesh.rotation.y = Math.sin(elapsed * 0.9) * 0.35;
+  }
+  if (bossGroup.userData.holoRing) {
+    bossGroup.userData.holoRing.rotation.x = elapsed * 1.4;
+    bossGroup.userData.holoRing.rotation.y = elapsed * 0.9;
+  }
+
+  // 4. Firing & Spawning
+  fireTimer -= dt;
+  if (fireTimer <= 0 && ultActiveTime <= 0) {
+    firePlayerVolley();
+    fireTimer = 0.13;
+  }
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && enemies.length < 9) {
+    spawnEnemy();
+    spawnTimer = 0.55;
+  }
+
+  // 5. Ultimate Orbital Beam Logic
+  if (ultActiveTime > 0) {
+    ultActiveTime -= dt;
+    ultBeamGroup.visible = true;
+    const s = 0.85 + Math.sin(elapsed * 60) * 0.22;
+    ultBeamGroup.scale.set(s, s, 1);
+    shake = Math.max(shake, 0.24);
+    // Melt every enemy in beam corridor + melt Boss!
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (Math.abs(e.mesh.position.x - playerGroup.position.x) < 4.5) {
+        spawnExplosion(e.mesh.position, 0x00f8ff, 26);
+        scene.remove(e.mesh);
+        enemies.splice(i, 1);
+        score += 450 * combo;
+        combo = Math.min(99, combo + 1); comboTimer = 3.5;
+        sfx.boom();
+      }
+    }
+    if (Math.abs(bossGroup.position.x - playerGroup.position.x) < 7.5) {
+      bossHp -= dt * 28;
+      score += dt * 2400;
+      if (Math.random() < 0.45) spawnExplosion(bossGroup.position.clone().add(new THREE.Vector3((Math.random()-0.5)*4, (Math.random()-0.5)*3, 2)), 0xff2a85, 6);
+    }
+  } else {
+    ultBeamGroup.visible = false;
+  }
+
+  // 6. Update Player Bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.mesh.position.addScaledVector(b.vel, dt);
+    let remove = b.mesh.position.z < -85;
+    // Hit drones
+    for (let j = enemies.length - 1; j >= 0 && !remove; j--) {
+      const e = enemies[j];
+      if (b.mesh.position.distanceTo(e.mesh.position) < 2.2) {
+        remove = true;
+        e.hp -= 1;
+        sfx.hit();
+        spawnExplosion(b.mesh.position, 0x00f0ff, 6);
+        if (e.hp <= 0) {
+          spawnExplosion(e.mesh.position, 0xff1e78, 28);
+          scene.remove(e.mesh);
+          enemies.splice(j, 1);
+          score += 320 * combo;
+          combo = Math.min(99, combo + 1); comboTimer = 3.2;
+          ult = Math.min(100, ult + 11);
+          shake = Math.max(shake, 0.34);
+          hitstop = 0.024;
+          sfx.boom();
+        }
+      }
+    }
+    // Hit Boss
+    if (!remove && b.mesh.position.distanceTo(bossGroup.position) < 5.6) {
+      remove = true;
+      bossHp -= 1.3;
+      score += 120 * combo;
+      ult = Math.min(100, ult + 3.5);
+      spawnExplosion(b.mesh.position, 0xffbe0b, 5);
+      if (bossHp <= 0) {
+        spawnExplosion(bossGroup.position, 0xff1e78, 65);
+        spawnExplosion(bossGroup.position, 0x00f8ff, 45);
+        score += 15000;
+        bossHp = 100;
+        shake = 1.1;
+        hitstop = 0.06;
+        sfx.boom();
+      }
+    }
+    if (remove) { scene.remove(b.mesh); bullets.splice(i, 1); }
+  }
+
+  // 7. Update Enemies & Enemy Bullets
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.mesh.position.z += e.speed * dt;
+    e.mesh.position.x += Math.sin(elapsed * 2.8 + e.phase) * dt * 4.2;
+    e.mesh.rotation.z = Math.sin(elapsed * 3 + e.phase) * 0.45;
+    e.shootCd -= dt;
+    if (e.shootCd <= 0 && e.mesh.position.z > -50 && e.mesh.position.z < -8) {
+      e.shootCd = 1.35;
+      const eb = new THREE.Mesh(eLaserGeo, eLaserMat);
+      eb.position.copy(e.mesh.position);
+      const dir = playerGroup.position.clone().sub(e.mesh.position).normalize();
+      scene.add(eb);
+      enemyBullets.push({ mesh: eb, vel: dir.multiplyScalar(32) });
+    }
+    if (e.mesh.position.z > 15) { scene.remove(e.mesh); enemies.splice(i, 1); }
+  }
+
+  for (let i = enemyBullets.length - 1; i >= 0; i--) {
+    const eb = enemyBullets[i];
+    eb.mesh.position.addScaledVector(eb.vel, dt);
+    if (eb.mesh.position.distanceTo(playerGroup.position) < 1.35 && ultActiveTime <= 0) {
+      if (!autoDemo) hp = Math.max(10, hp - 8);
+      shake = Math.max(shake, 0.35);
+      spawnExplosion(eb.mesh.position, 0xff1e78, 10);
+      scene.remove(eb.mesh); enemyBullets.splice(i, 1);
+    } else if (eb.mesh.position.z > 18 || eb.mesh.position.z < -80) {
+      scene.remove(eb.mesh); enemyBullets.splice(i, 1);
+    }
+  }
+
+  // 8. Update Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.x += dt * 8; p.mesh.rotation.y += dt * 6;
+    p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.4));
+    if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+  }
+
+  // 9. Combo decay & Dynamic Chase Camera with Shake
+  if (comboTimer > 0) comboTimer -= dt; else combo = 1;
+  shake = Math.max(0, shake - dt * 2.4);
+  const camTargetX = playerGroup.position.x * 0.42;
+  const camTargetY = 4.2 + playerGroup.position.y * 0.32;
+  const camTargetZ = ultActiveTime > 0 ? 10.6 : 12.2;
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, camTargetX, dt * 4.5) + (Math.random() - 0.5) * shake;
+  camera.position.y = THREE.MathUtils.lerp(camera.position.y, camTargetY, dt * 4.5) + (Math.random() - 0.5) * shake;
+  camera.position.z = THREE.MathUtils.lerp(camera.position.z, camTargetZ, dt * 4.0);
+  camera.lookAt(playerGroup.position.x * 0.55, playerGroup.position.y * 0.35 + 0.8, -18);
+
+  updateHUD();
+  composer.render();
+}
+
+function animate() {
+  if (RECORD_MODE) return;
+  requestAnimationFrame(animate);
+  stepSimulation(Math.min(clock.getDelta(), 0.05));
+}
+
+window.__stepFrame = (dt = 1 / 30) => { stepSimulation(dt); };
+window.__triggerUlt = () => { triggerUlt(true); };
+window.__modelsReady = () => Boolean(droneTemplate && bossCoreMesh && playerGroup.children.length >= 4);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+if (!RECORD_MODE) animate();
+</script>
+</body>
+</html>
